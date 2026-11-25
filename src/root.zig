@@ -8,25 +8,8 @@
 
 const std = @import("std");
 
-/// Import all libwally-core C headers
-pub const c = @cImport({
-    @cInclude("wally_core.h");
-    @cInclude("wally_address.h");
-    @cInclude("wally_anti_exfil.h");
-    @cInclude("wally_bip32.h");
-    @cInclude("wally_bip38.h");
-    @cInclude("wally_bip39.h");
-    @cInclude("wally_bip85.h");
-    @cInclude("wally_coinselection.h");
-    @cInclude("wally_crypto.h");
-    @cInclude("wally_descriptor.h");
-    @cInclude("wally_elements.h");
-    @cInclude("wally_map.h");
-    @cInclude("wally_psbt.h");
-    @cInclude("wally_script.h");
-    @cInclude("wally_symmetric.h");
-    @cInclude("wally_transaction.h");
-});
+/// Import all libwally-core C headers (translated via b.addTranslateC in build.zig)
+pub const c = @import("wally_c");
 
 /// Wally error codes
 pub const WallyError = error{
@@ -1030,9 +1013,9 @@ test "hash functions" {
     try hash160(data, &hash160_result);
 
     // All should be non-zero
-    try std.testing.expect(!std.mem.eql(u8, &sha256_result, &[_]u8{0} ** SHA256_LEN));
-    try std.testing.expect(!std.mem.eql(u8, &sha512_result, &[_]u8{0} ** SHA512_LEN));
-    try std.testing.expect(!std.mem.eql(u8, &hash160_result, &[_]u8{0} ** HASH160_LEN));
+    try std.testing.expect(!std.mem.eql(u8, &sha256_result, &@as([SHA256_LEN]u8, @splat(0))));
+    try std.testing.expect(!std.mem.eql(u8, &sha512_result, &@as([SHA512_LEN]u8, @splat(0))));
+    try std.testing.expect(!std.mem.eql(u8, &hash160_result, &@as([HASH160_LEN]u8, @splat(0))));
 }
 
 test "HMAC functions" {
@@ -1051,8 +1034,8 @@ test "HMAC functions" {
     try hmacSha512(key, data, &hmac512_result);
 
     // Results should be non-zero
-    try std.testing.expect(!std.mem.eql(u8, &hmac256_result, &[_]u8{0} ** HMAC_SHA256_LEN));
-    try std.testing.expect(!std.mem.eql(u8, &hmac512_result, &[_]u8{0} ** HMAC_SHA512_LEN));
+    try std.testing.expect(!std.mem.eql(u8, &hmac256_result, &@as([HMAC_SHA256_LEN]u8, @splat(0))));
+    try std.testing.expect(!std.mem.eql(u8, &hmac512_result, &@as([HMAC_SHA512_LEN]u8, @splat(0))));
 
     // Same key and data should produce same result
     var hmac256_result2: [HMAC_SHA256_LEN]u8 = undefined;
@@ -1073,7 +1056,7 @@ test "PBKDF2 key derivation" {
     try pbkdf2HmacSha256(password, salt, 0, iterations, &derived_key);
 
     // Result should be non-zero
-    try std.testing.expect(!std.mem.eql(u8, &derived_key, &[_]u8{0} ** 32));
+    try std.testing.expect(!std.mem.eql(u8, &derived_key, &@as([32]u8, @splat(0))));
 
     // Same inputs should produce same output
     var derived_key2: [32]u8 = undefined;
@@ -1108,8 +1091,8 @@ test "transaction creation" {
     try txGetWtxid(tx, &wtxid);
 
     // Both should be non-zero
-    try std.testing.expect(!std.mem.eql(u8, &txid, &[_]u8{0} ** WALLY_TXHASH_LEN));
-    try std.testing.expect(!std.mem.eql(u8, &wtxid, &[_]u8{0} ** WALLY_TXHASH_LEN));
+    try std.testing.expect(!std.mem.eql(u8, &txid, &@as([WALLY_TXHASH_LEN]u8, @splat(0))));
+    try std.testing.expect(!std.mem.eql(u8, &wtxid, &@as([WALLY_TXHASH_LEN]u8, @splat(0))));
 }
 
 test "PSBT creation" {

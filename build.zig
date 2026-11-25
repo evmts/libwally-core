@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // Use the amalgamation build (single combined.c file)
-    libwally.addCSourceFile(.{
+    libwally.root_module.addCSourceFile(.{
         .file = b.path("src/amalgamation/combined.c"),
         .flags = &.{
             "-DBUILD_ELEMENTS", // Enable Elements/Liquid support
@@ -30,23 +30,60 @@ pub fn build(b: *std.Build) void {
     });
 
     // Add include directories
-    libwally.addIncludePath(b.path(".")); // Root dir for secp256k1 includes
-    libwally.addIncludePath(b.path("include"));
-    libwally.addIncludePath(b.path("src"));
-    libwally.addIncludePath(b.path("src/ccan"));
-    libwally.addIncludePath(b.path("src/secp256k1"));
-    libwally.addIncludePath(b.path("src/secp256k1/include"));
+    libwally.root_module.addIncludePath(b.path(".")); // Root dir for secp256k1 includes
+    libwally.root_module.addIncludePath(b.path("include"));
+    libwally.root_module.addIncludePath(b.path("src"));
+    libwally.root_module.addIncludePath(b.path("src/ccan"));
+    libwally.root_module.addIncludePath(b.path("src/secp256k1"));
+    libwally.root_module.addIncludePath(b.path("src/secp256k1/include"));
 
     // Link system libraries
-    libwally.linkLibC();
+    libwally.root_module.link_libc = true;
 
     // Install the library
     b.installArtifact(libwally);
+
+    // Translate C headers via translate-c (Zig 0.17 removed @cImport)
+    const wf = b.addWriteFiles();
+    const wally_header = wf.add("wally_all.h",
+        \\#include "wally_core.h"
+        \\#include "wally_address.h"
+        \\#include "wally_anti_exfil.h"
+        \\#include "wally_bip32.h"
+        \\#include "wally_bip38.h"
+        \\#include "wally_bip39.h"
+        \\#include "wally_bip85.h"
+        \\#include "wally_coinselection.h"
+        \\#include "wally_crypto.h"
+        \\#include "wally_descriptor.h"
+        \\#include "wally_elements.h"
+        \\#include "wally_map.h"
+        \\#include "wally_psbt.h"
+        \\#include "wally_script.h"
+        \\#include "wally_symmetric.h"
+        \\#include "wally_transaction.h"
+        \\
+    );
+    const wally_c = b.addTranslateC(.{
+        .root_source_file = wally_header,
+        .target = target,
+        .optimize = optimize,
+    });
+    wally_c.addIncludePath(b.path("."));
+    wally_c.addIncludePath(b.path("include"));
+    wally_c.addIncludePath(b.path("src"));
+    wally_c.addIncludePath(b.path("src/ccan"));
+    wally_c.addIncludePath(b.path("src/secp256k1"));
+    wally_c.addIncludePath(b.path("src/secp256k1/include"));
 
     // Create the Zig wrapper module
     const mod = b.addModule("libwally_core", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "wally_c", .module = wally_c.createModule() },
+        },
     });
 
     // Link the C library to the module
