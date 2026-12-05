@@ -17,6 +17,10 @@ Thin Zig wrapper around [libwally-core](https://github.com/ElementsProject/libwa
   - Script operations
   - Elements/Liquid confidential transactions
 
+## Requirements
+
+- Zig `0.17.1` or later (uses `b.addTranslateC` in `build.zig`, since Zig 0.17 removed `@cImport`).
+
 ## Installation
 
 ### Using zig fetch (recommended)
@@ -24,8 +28,7 @@ Thin Zig wrapper around [libwally-core](https://github.com/ElementsProject/libwa
 Add this library as a dependency to your project using `zig fetch`:
 
 ```bash
-# Replace with your fork URL or the upstream URL
-zig fetch --save git+https://github.com/YOUR_USERNAME/libwally-core.git
+zig fetch --save git+https://github.com/evmts/libwally-core.git
 ```
 
 This will:
@@ -39,11 +42,11 @@ If you prefer to add the dependency manually, update your `build.zig.zon`:
 
 ```zig
 .{
-    .name = "my-bitcoin-app",
+    .name = .my_bitcoin_app,
     .version = "0.1.0",
     .dependencies = .{
         .libwally_core = .{
-            .url = "git+https://github.com/YOUR_USERNAME/libwally-core.git#COMMIT_HASH",
+            .url = "git+https://github.com/evmts/libwally-core.git#COMMIT_HASH",
             .hash = "HASH_HERE", // Run `zig build` to compute this
         },
     },
@@ -116,21 +119,24 @@ pub fn main() !void {
     try wally.init(0);
     defer wally.cleanup(0) catch {};
 
-    // Generate entropy for a 12-word mnemonic (128 bits)
-    var entropy: [wally.BIP39_ENTROPY_LEN_128]u8 = undefined;
-    std.crypto.random.bytes(&entropy);
+    // 128-bit entropy for a 12-word mnemonic (use a CSPRNG in production)
+    const entropy = [_]u8{
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    };
 
     // Generate mnemonic from entropy
-    var mnemonic_buf: [256]u8 = undefined;
-    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_buf);
+    var mnemonic_ptr: [*c]u8 = null;
+    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_ptr);
+    defer wally.freeString(mnemonic_ptr);
 
-    const mnemonic = std.mem.span(@as([*:0]u8, @ptrCast(&mnemonic_buf)));
+    const mnemonic = std.mem.span(@as([*:0]const u8, @ptrCast(mnemonic_ptr)));
     std.debug.print("Mnemonic: {s}\n", .{mnemonic});
 
     // Convert mnemonic to seed
     var seed: [wally.BIP39_SEED_LEN_512]u8 = undefined;
     try wally.bip39MnemonicToSeed(
-        @ptrCast(&mnemonic_buf),
+        mnemonic_ptr,
         null, // no passphrase
         &seed,
     );
@@ -159,26 +165,25 @@ const path = [_]u32{
     0,          // 0   (address index)
 };
 
-var child_key: ?*wally.c.ext_key = null;
+var child_key: wally.c.ext_key = undefined;
 try wally.bip32KeyFromParentPath(
     master_key,
     &path,
     wally.BIP32_FLAG_KEY_PRIVATE,
     &child_key,
 );
-defer wally.bip32KeyFree(child_key);
 
-// Generate address from child key
-var address_buf: [128]u8 = undefined;
+// Generate P2PKH address from child key
+var address_ptr: [*c]u8 = null;
 try wally.bip32KeyToAddress(
-    child_key.?,
-    wally.BIP32_FLAG_KEY_PUBLIC,
+    &child_key,
+    wally.WALLY_ADDRESS_TYPE_P2PKH,
     wally.WALLY_ADDRESS_VERSION_P2PKH_MAINNET,
-    &address_buf,
-    address_buf.len,
+    &address_ptr,
 );
+defer wally.freeString(address_ptr);
 
-const address = std.mem.span(@as([*:0]u8, @ptrCast(&address_buf)));
+const address = std.mem.span(@as([*:0]const u8, @ptrCast(address_ptr)));
 std.debug.print("Address: {s}\n", .{address});
 ```
 
@@ -190,19 +195,22 @@ var hash: [wally.SHA256_LEN]u8 = undefined;
 try wally.sha256(data, &hash);
 
 // Convert to hex
-var hex: [wally.SHA256_LEN * 2 + 1]u8 = undefined;
-try wally.bytesToHex(&hash, hex[0 .. wally.SHA256_LEN * 2]);
-hex[wally.SHA256_LEN * 2] = 0; // null terminate
+var hex: [wally.SHA256_LEN * 2]u8 = undefined;
+try wally.bytesToHex(&hash, &hex);
 
-std.debug.print("SHA256: {s}\n", .{hex[0 .. wally.SHA256_LEN * 2]});
+std.debug.print("SHA256: {s}\n", .{hex});
 ```
 
 #### Create and sign with ECDSA
 
 ```zig
-// Generate a private key (in production, use secure random)
-var privkey: [wally.EC_PRIVATE_KEY_LEN]u8 = undefined;
-std.crypto.random.bytes(&privkey);
+// Private key (use a CSPRNG in production)
+const privkey = [_]u8{
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+    0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+    0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20,
+};
 
 // Verify it's valid
 try wally.ecPrivateKeyVerify(&privkey);
@@ -325,7 +333,7 @@ To build the library locally:
 
 ```bash
 # Clone with submodules (includes libsecp256k1)
-git clone --recursive https://github.com/YOUR_USERNAME/libwally-core.git
+git clone --recursive https://github.com/evmts/libwally-core.git
 cd libwally-core
 
 # Build and run example

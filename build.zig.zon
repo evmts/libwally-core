@@ -46,22 +46,13 @@
         // Build files
         "build.zig",
         "build.zig.zon",
+        "config.h",
 
-        // Zig source files
-        "src/main.zig",
-        "src/root.zig",
-
-        // C source files (amalgamation build)
-        "src/amalgamation",
-        "src/ccan",
-        "src/ccan_config.h",
-        "src/internal.h",
+        // Zig wrapper and C amalgamation sources (including ccan, wordlists, and secp256k1)
+        "src",
 
         // C headers (public API)
         "include",
-
-        // libsecp256k1 dependency (git submodule)
-        "src/secp256k1",
 
         // Documentation
         "zig.md",

@@ -57,9 +57,14 @@ pub fn free(ptr: ?*anyopaque) void {
     c.wally_free(ptr);
 }
 
-/// Zero and free memory allocated by wally
+/// Securely wipe and free a NUL-terminated string allocated by wally
+pub fn freeString(ptr: ?[*:0]u8) void {
+    _ = c.wally_free_string(ptr);
+}
+
+/// Zero memory securely using wally_bzero
 pub fn bzero(ptr: [*]u8, len: usize) void {
-    c.wally_bzero(ptr, len);
+    _ = c.wally_bzero(ptr, len);
 }
 
 // ============================================================================
@@ -69,22 +74,27 @@ pub fn bzero(ptr: [*]u8, len: usize) void {
 /// Convert hex string to bytes
 pub fn hexToBytes(hex: []const u8, output: []u8) WallyError!void {
     var written: usize = undefined;
-    try checkError(c.wally_hex_to_bytes(
+    try checkError(c.wally_hex_n_to_bytes(
         hex.ptr,
+        hex.len,
         output.ptr,
         output.len,
         &written,
     ));
 }
 
-/// Convert bytes to hex string
+/// Convert bytes to lowercase hex string
 pub fn bytesToHex(bytes: []const u8, output: []u8) WallyError!void {
+    const needed = bytes.len * 2;
+    if (output.len < needed) return WallyError.InvalidArgument;
+    var hex_ptr: [*c]u8 = null;
     try checkError(c.wally_hex_from_bytes(
         bytes.ptr,
         bytes.len,
-        output.ptr,
-        output.len,
+        &hex_ptr,
     ));
+    defer _ = c.wally_free_string(hex_ptr);
+    @memcpy(output[0..needed], hex_ptr[0..needed]);
 }
 
 // ============================================================================
@@ -135,7 +145,7 @@ pub fn bip32KeyFromSeed(
     seed: []const u8,
     version: u32,
     flags: u32,
-    output: *?*c.ext_key,
+    output: *c.ext_key,
 ) WallyError!void {
     try checkError(c.bip32_key_from_seed(
         seed.ptr,
@@ -220,55 +230,56 @@ pub fn addressToScriptPubKey(
     return written;
 }
 
-/// Create a P2PKH address from a public key
+/// Create a Base58Check address from a BIP32 extended key.
+/// The returned NUL-terminated string must be freed with `freeString`.
 pub fn bip32KeyToAddress(
     key: *const c.ext_key,
     flags: u32,
     version: u32,
-    output: [*c]u8,
-    output_len: usize,
+    output: [*c][*c]u8,
 ) WallyError!void {
     try checkError(c.wally_bip32_key_to_address(
         key,
         flags,
         version,
-        @ptrCast(output),
-        output_len,
+        output,
     ));
 }
 
-/// Create a bech32 address (SegWit) from a witness program
-pub fn bech32FromBytes(
-    hrp: [*:0]const u8,
-    data: []const u8,
-    variant: u32,
-    output: [*c]u8,
-    output_len: usize,
+/// Create a native SegWit (bech32/bech32m) address from a witness program.
+/// The returned NUL-terminated string must be freed with `freeString`.
+pub fn addrSegwitFromBytes(
+    bytes: []const u8,
+    addr_family: [*:0]const u8,
+    flags: u32,
+    output: [*c][*c]u8,
 ) WallyError!void {
-    try checkError(c.wally_bech32_from_bytes(
-        hrp,
-        data.ptr,
-        data.len,
-        variant,
-        @ptrCast(output),
-        output_len,
+    try checkError(c.wally_addr_segwit_from_bytes(
+        bytes.ptr,
+        bytes.len,
+        addr_family,
+        flags,
+        output,
     ));
 }
 
-/// Decode a bech32 address
-pub fn bech32ToBytes(
-    input: [*:0]const u8,
+/// Decode a native SegWit (bech32/bech32m) address into its witness program scriptPubKey.
+pub fn addrSegwitToBytes(
+    addr: [*:0]const u8,
+    addr_family: [*:0]const u8,
+    flags: u32,
     output: []u8,
-    written: *usize,
-    variant: *u32,
-) WallyError!void {
-    try checkError(c.wally_bech32_to_bytes(
-        input,
+) WallyError!usize {
+    var written: usize = undefined;
+    try checkError(c.wally_addr_segwit_to_bytes(
+        addr,
+        addr_family,
+        flags,
         output.ptr,
         output.len,
-        written,
-        variant,
+        &written,
     ));
+    return written;
 }
 
 // ============================================================================
@@ -453,7 +464,7 @@ pub fn ecSigVerify(
     ));
 }
 
-/// Sign a message with Schnorr (BIP340)
+/// Sign a message hash with Schnorr (BIP340)
 pub fn schnorrSigFromBytes(
     privkey: []const u8,
     hash: []const u8,
@@ -467,29 +478,31 @@ pub fn schnorrSigFromBytes(
     const aux_ptr = if (aux_rand) |a| a.ptr else null;
     const aux_len = if (aux_rand) |a| a.len else 0;
 
-    try checkError(c.wally_schnorr_sig_from_bytes(
+    try checkError(c.wally_ec_sig_from_bytes_aux(
         privkey.ptr,
         privkey.len,
         hash.ptr,
         hash.len,
         aux_ptr,
         aux_len,
+        c.EC_FLAG_SCHNORR,
         output.ptr,
         output.len,
     ));
 }
 
-/// Verify a Schnorr signature (BIP340)
+/// Verify a Schnorr signature (BIP340) against a 32-byte x-only public key
 pub fn schnorrSigVerify(
     pubkey: []const u8,
     hash: []const u8,
     sig: []const u8,
 ) WallyError!void {
-    try checkError(c.wally_schnorr_sig_verify(
+    try checkError(c.wally_ec_sig_verify(
         pubkey.ptr,
         pubkey.len,
         hash.ptr,
         hash.len,
+        c.EC_FLAG_SCHNORR,
         sig.ptr,
         sig.len,
     ));
@@ -499,14 +512,14 @@ pub fn schnorrSigVerify(
 // Script Functions
 // ============================================================================
 
-/// Create a P2PKH script from a public key hash
+/// Create a P2PKH script from a public key or public key hash
 pub fn scriptPubKeyFromBytes(
     bytes: []const u8,
     flags: u32,
     output: []u8,
 ) WallyError!usize {
     var written: usize = undefined;
-    try checkError(c.wally_scriptpubkey_from_bytes(
+    try checkError(c.wally_scriptpubkey_p2pkh_from_bytes(
         bytes.ptr,
         bytes.len,
         flags,
@@ -742,6 +755,7 @@ pub const HMAC_SHA512_LEN = c.HMAC_SHA512_LEN;
 pub const EC_PRIVATE_KEY_LEN = c.EC_PRIVATE_KEY_LEN;
 pub const EC_PUBLIC_KEY_LEN = c.EC_PUBLIC_KEY_LEN;
 pub const EC_PUBLIC_KEY_UNCOMPRESSED_LEN = c.EC_PUBLIC_KEY_UNCOMPRESSED_LEN;
+pub const EC_XONLY_PUBLIC_KEY_LEN = c.EC_XONLY_PUBLIC_KEY_LEN;
 pub const EC_MESSAGE_HASH_LEN = c.EC_MESSAGE_HASH_LEN;
 pub const EC_SIGNATURE_LEN = c.EC_SIGNATURE_LEN;
 pub const EC_SIGNATURE_RECOVERABLE_LEN = c.EC_SIGNATURE_RECOVERABLE_LEN;
@@ -751,7 +765,8 @@ pub const EC_FLAG_ECDSA = c.EC_FLAG_ECDSA;
 pub const EC_FLAG_SCHNORR = c.EC_FLAG_SCHNORR;
 pub const EC_FLAG_GRIND_R = c.EC_FLAG_GRIND_R;
 
-// Script flags
+// Script constants & flags
+pub const WALLY_SCRIPT_HASH160 = c.WALLY_SCRIPT_HASH160;
 pub const WALLY_SCRIPT_TYPE_UNKNOWN = c.WALLY_SCRIPT_TYPE_UNKNOWN;
 pub const WALLY_SCRIPT_TYPE_OP_RETURN = c.WALLY_SCRIPT_TYPE_OP_RETURN;
 pub const WALLY_SCRIPT_TYPE_P2PKH = c.WALLY_SCRIPT_TYPE_P2PKH;
@@ -760,24 +775,30 @@ pub const WALLY_SCRIPT_TYPE_P2WPKH = c.WALLY_SCRIPT_TYPE_P2WPKH;
 pub const WALLY_SCRIPT_TYPE_P2WSH = c.WALLY_SCRIPT_TYPE_P2WSH;
 pub const WALLY_SCRIPT_TYPE_P2TR = c.WALLY_SCRIPT_TYPE_P2TR;
 
-// Address versions
+// Address types, versions & limits
+pub const WALLY_ADDRESS_TYPE_P2PKH = c.WALLY_ADDRESS_TYPE_P2PKH;
+pub const WALLY_ADDRESS_TYPE_P2SH_P2WPKH = c.WALLY_ADDRESS_TYPE_P2SH_P2WPKH;
+pub const WALLY_ADDRESS_TYPE_P2WPKH = c.WALLY_ADDRESS_TYPE_P2WPKH;
 pub const WALLY_ADDRESS_VERSION_P2PKH_MAINNET = c.WALLY_ADDRESS_VERSION_P2PKH_MAINNET;
 pub const WALLY_ADDRESS_VERSION_P2PKH_TESTNET = c.WALLY_ADDRESS_VERSION_P2PKH_TESTNET;
 pub const WALLY_ADDRESS_VERSION_P2SH_MAINNET = c.WALLY_ADDRESS_VERSION_P2SH_MAINNET;
 pub const WALLY_ADDRESS_VERSION_P2SH_TESTNET = c.WALLY_ADDRESS_VERSION_P2SH_TESTNET;
+pub const WALLY_SEGWIT_ADDRESS_PUBKEY_MAX_LEN = c.WALLY_SEGWIT_ADDRESS_PUBKEY_MAX_LEN;
+pub const BASE58_FLAG_CHECKSUM = c.BASE58_FLAG_CHECKSUM;
 
 // Transaction constants
 pub const WALLY_TXHASH_LEN = c.WALLY_TXHASH_LEN;
 pub const WALLY_TX_FLAG_USE_WITNESS = c.WALLY_TX_FLAG_USE_WITNESS;
 pub const WALLY_TX_FLAG_USE_ELEMENTS = c.WALLY_TX_FLAG_USE_ELEMENTS;
 
-// Bech32 variants
-pub const WALLY_BECH32_VARIANT_BECH32 = c.WALLY_BECH32_VARIANT_BECH32;
-pub const WALLY_BECH32_VARIANT_BECH32M = c.WALLY_BECH32_VARIANT_BECH32M;
-
 // ============================================================================
 // Tests
 // ============================================================================
+
+test {
+    // Ensure every public declaration compiles under Zig's lazy analysis
+    std.testing.refAllDecls(@This());
+}
 
 test "library initialization" {
     try init(0);
@@ -1106,4 +1127,158 @@ test "PSBT creation" {
     try std.testing.expectEqual(@as(u32, 0), psbt.version);
     try std.testing.expectEqual(@as(usize, 0), psbt.num_inputs);
     try std.testing.expectEqual(@as(usize, 0), psbt.num_outputs);
+
+    // Attach a minimal transaction and round-trip serialize/deserialize
+    const tx = try txInit(2, 0, 0, 0);
+    defer txFree(tx);
+    try checkError(c.wally_psbt_set_global_tx(psbt, tx));
+
+    var serialized: [256]u8 = undefined;
+    const written = try psbtToBytes(psbt, 0, &serialized);
+    try std.testing.expect(written > 5);
+    try std.testing.expectEqualStrings("psbt\xff", serialized[0..5]);
+
+    const parsed = try psbtFromBytes(serialized[0..written], 0);
+    defer psbtFree(parsed);
+    try std.testing.expectEqual(@as(u32, 0), parsed.version);
+}
+
+test "bytesToHex and non-NUL-terminated hexToBytes" {
+    try init(0);
+    defer cleanup(0) catch {};
+
+    const raw = [_]u8{ 0xde, 0xad, 0xbe, 0xef };
+    var hex_buf: [8]u8 = undefined;
+    try bytesToHex(&raw, &hex_buf);
+    try std.testing.expectEqualStrings("deadbeef", &hex_buf);
+
+    // Output buffer too small must return InvalidArgument
+    var small_buf: [7]u8 = undefined;
+    try std.testing.expectError(WallyError.InvalidArgument, bytesToHex(&raw, &small_buf));
+
+    // Subslice without NUL terminator must decode only the slice length
+    const non_nul = "deadbeefZZZZ";
+    var decoded: [4]u8 = undefined;
+    try hexToBytes(non_nul[0..8], &decoded);
+    try std.testing.expectEqualSlices(u8, &raw, &decoded);
+
+    // bzero securely clears memory
+    bzero(&decoded, decoded.len);
+    try std.testing.expectEqualSlices(u8, &[_]u8{ 0, 0, 0, 0 }, &decoded);
+}
+
+test "bip32KeyFromSeed, P2PKH address, and scriptPubKey round-trip" {
+    try init(0);
+    defer cleanup(0) catch {};
+
+    const seed = [_]u8{
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+    };
+
+    var master_key: c.ext_key = undefined;
+    try bip32KeyFromSeed(&seed, BIP32_VER_MAIN_PRIVATE, BIP32_FLAG_KEY_PRIVATE, &master_key);
+    try std.testing.expectEqual(@as(u8, 0), master_key.depth);
+
+    var addr_ptr: [*c]u8 = null;
+    try bip32KeyToAddress(&master_key, WALLY_ADDRESS_TYPE_P2PKH, WALLY_ADDRESS_VERSION_P2PKH_MAINNET, &addr_ptr);
+    defer freeString(addr_ptr);
+
+    const addr = std.mem.span(@as([*:0]const u8, @ptrCast(addr_ptr)));
+    try std.testing.expect(addr.len > 25 and addr[0] == '1');
+
+    // Convert address back to scriptPubKey and compare with direct P2PKH script construction
+    var spk_from_addr: [32]u8 = undefined;
+    const spk_len = try addressToScriptPubKey(addr_ptr, WALLY_NETWORK_BITCOIN_MAINNET, &spk_from_addr);
+    try std.testing.expectEqual(@as(usize, 25), spk_len);
+
+    var spk_direct: [32]u8 = undefined;
+    const direct_len = try scriptPubKeyFromBytes(&master_key.pub_key, WALLY_SCRIPT_HASH160, &spk_direct);
+    try std.testing.expectEqualSlices(u8, spk_from_addr[0..spk_len], spk_direct[0..direct_len]);
+}
+
+test "SegWit witnessProgram and bech32 address round-trip" {
+    try init(0);
+    defer cleanup(0) catch {};
+
+    const privkey = [_]u8{
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+        0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+        0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+        0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20,
+    };
+    var pubkey: [EC_PUBLIC_KEY_LEN]u8 = undefined;
+    try ecPublicKeyFromPrivateKey(&privkey, &pubkey);
+
+    var witprog: [WALLY_SEGWIT_ADDRESS_PUBKEY_MAX_LEN]u8 = undefined;
+    const witprog_len = try witnessProgram(&pubkey, WALLY_SCRIPT_HASH160, &witprog);
+    try std.testing.expectEqual(@as(usize, 22), witprog_len);
+
+    var segwit_addr_ptr: [*c]u8 = null;
+    try addrSegwitFromBytes(witprog[0..witprog_len], "bc", 0, &segwit_addr_ptr);
+    defer freeString(segwit_addr_ptr);
+
+    const segwit_addr = std.mem.span(@as([*:0]const u8, @ptrCast(segwit_addr_ptr)));
+    try std.testing.expect(std.mem.startsWith(u8, segwit_addr, "bc1q"));
+
+    var decoded_prog: [WALLY_SEGWIT_ADDRESS_PUBKEY_MAX_LEN]u8 = undefined;
+    const decoded_len = try addrSegwitToBytes(segwit_addr_ptr, "bc", 0, &decoded_prog);
+    try std.testing.expectEqualSlices(u8, witprog[0..witprog_len], decoded_prog[0..decoded_len]);
+}
+
+test "BIP340 Schnorr signing and verification" {
+    try init(0);
+    defer cleanup(0) catch {};
+
+    const privkey = [_]u8{
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+        0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+        0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+        0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20,
+    };
+    var pubkey: [EC_PUBLIC_KEY_LEN]u8 = undefined;
+    try ecPublicKeyFromPrivateKey(&privkey, &pubkey);
+    const xonly_pubkey = pubkey[1..]; // drop 0x02/0x03 parity prefix for BIP340 x-only key
+    try std.testing.expectEqual(@as(usize, EC_XONLY_PUBLIC_KEY_LEN), xonly_pubkey.len);
+
+    var msg_hash: [EC_MESSAGE_HASH_LEN]u8 = undefined;
+    try sha256("BIP340 Schnorr test", &msg_hash);
+
+    const aux_rand: [32]u8 = @splat(0x42);
+    var sig: [EC_SIGNATURE_LEN]u8 = undefined;
+    try schnorrSigFromBytes(&privkey, &msg_hash, &aux_rand, &sig);
+
+    try schnorrSigVerify(xonly_pubkey, &msg_hash, &sig);
+
+    var wrong_hash: [EC_MESSAGE_HASH_LEN]u8 = undefined;
+    try sha256("Different message", &wrong_hash);
+    try std.testing.expectError(WallyError.InvalidArgument, schnorrSigVerify(xonly_pubkey, &wrong_hash, &sig));
+}
+
+test "txAddInput, txAddOutput, and txToBytes serialization" {
+    try init(0);
+    defer cleanup(0) catch {};
+
+    const tx = try txInit(2, 0, 1, 1);
+    defer txFree(tx);
+
+    const prev_txhash: [WALLY_TXHASH_LEN]u8 = @splat(0x11);
+    var tx_in: ?*c.wally_tx_input = null;
+    try checkError(c.wally_tx_input_init_alloc(&prev_txhash, prev_txhash.len, 0, 0xffffffff, null, 0, null, &tx_in));
+    defer _ = c.wally_tx_input_free(tx_in);
+    try txAddInput(tx, tx_in.?);
+
+    const spk = [_]u8{ 0x6a, 0x04, 0x74, 0x65, 0x73, 0x74 }; // OP_RETURN "test"
+    var tx_out: ?*c.wally_tx_output = null;
+    try checkError(c.wally_tx_output_init_alloc(1000, &spk, spk.len, &tx_out));
+    defer _ = c.wally_tx_output_free(tx_out);
+    try txAddOutput(tx, tx_out.?);
+
+    try std.testing.expectEqual(@as(usize, 1), tx.num_inputs);
+    try std.testing.expectEqual(@as(usize, 1), tx.num_outputs);
+
+    var bytes: [256]u8 = undefined;
+    const written = try txToBytes(tx, 0, &bytes);
+    // 4 (version) + 1 (vin count) + 41 (empty-scriptSig input) + 1 (vout count) + 15 (8 satoshi + 1 len + 6 spk) + 4 (locktime) = 66 bytes
+    try std.testing.expectEqual(@as(usize, 66), written);
 }

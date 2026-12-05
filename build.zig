@@ -97,29 +97,23 @@ pub fn build(b: *std.Build) void {
     mod.addIncludePath(b.path("src/secp256k1"));
     mod.addIncludePath(b.path("src/secp256k1/include"));
 
-    // Create an example executable (disabled by default - has type errors)
-    // Uncomment and fix src/main.zig if you want to build the example
-    // const exe = b.addExecutable(.{
-    //     .name = "libwally_core",
-    //     .root_module = b.createModule(.{
-    //         .root_source_file = b.path("src/main.zig"),
-    //         .target = target,
-    //         .optimize = optimize,
-    //         .imports = &.{
-    //             .{ .name = "libwally_core", .module = mod },
-    //         },
-    //     }),
-    // });
+    // Example executable (invoked via `zig build run`)
+    const exe_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "libwally_core", .module = mod },
+        },
+    });
+    const exe = b.addExecutable(.{
+        .name = "libwally_core_demo",
+        .root_module = exe_mod,
+    });
 
-    // Run step
-    // const run_step = b.step("run", "Run the example");
-    // const run_cmd = b.addRunArtifact(exe);
-    // run_step.dependOn(&run_cmd.step);
-    // run_cmd.step.dependOn(b.getInstallStep());
-
-    // if (b.args) |args| {
-    //     run_cmd.addArgs(args);
-    // }
+    const run_step = b.step("run", "Run the example demo");
+    const run_cmd = b.addRunArtifact(exe);
+    run_step.dependOn(&run_cmd.step);
 
     // Test infrastructure
     const mod_tests = b.addTest(.{
@@ -127,6 +121,12 @@ pub fn build(b: *std.Build) void {
     });
     const run_mod_tests = b.addRunArtifact(mod_tests);
 
+    const exe_tests = b.addTest(.{
+        .root_module = exe_mod,
+    });
+    const run_exe_tests = b.addRunArtifact(exe_tests);
+
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_mod_tests.step);
+    test_step.dependOn(&run_exe_tests.step);
 }

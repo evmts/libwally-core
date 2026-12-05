@@ -65,21 +65,21 @@ fn demoMnemonic() !void {
     };
 
     // Generate mnemonic
-    var mnemonic_buf: [256]u8 = undefined;
-    @memset(&mnemonic_buf, 0);
-    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_buf);
+    var mnemonic_ptr: [*c]u8 = null;
+    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_ptr);
+    defer wally.freeString(mnemonic_ptr);
 
-    const mnemonic = std.mem.span(@as([*:0]u8, @ptrCast(&mnemonic_buf)));
+    const mnemonic = std.mem.span(@as([*:0]const u8, @ptrCast(mnemonic_ptr)));
     std.debug.print("Mnemonic: {s}\n", .{mnemonic});
 
     // Validate mnemonic
-    try wally.bip39MnemonicValidate(@ptrCast(&mnemonic_buf));
+    try wally.bip39MnemonicValidate(mnemonic_ptr);
     std.debug.print("Mnemonic validation: OK\n", .{});
 
     // Convert to seed
     var seed: [wally.BIP39_SEED_LEN_512]u8 = undefined;
     try wally.bip39MnemonicToSeed(
-        @ptrCast(&mnemonic_buf),
+        mnemonic_ptr,
         null, // no passphrase
         &seed,
     );
@@ -97,12 +97,12 @@ fn demoKeyDerivation() !void {
         0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
     };
 
-    var mnemonic_buf: [256]u8 = undefined;
-    @memset(&mnemonic_buf, 0);
-    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_buf);
+    var mnemonic_ptr: [*c]u8 = null;
+    try wally.bip39MnemonicFromBytes(&entropy, &mnemonic_ptr);
+    defer wally.freeString(mnemonic_ptr);
 
     var seed: [wally.BIP39_SEED_LEN_512]u8 = undefined;
-    try wally.bip39MnemonicToSeed(@ptrCast(&mnemonic_buf), null, &seed);
+    try wally.bip39MnemonicToSeed(mnemonic_ptr, null, &seed);
 
     // Create master key
     const master_key = try wally.bip32KeyFromSeedAlloc(
@@ -129,30 +129,28 @@ fn demoKeyDerivation() !void {
         0, // 0   (address index)
     };
 
-    var child_key: ?*wally.c.ext_key = null;
+    var child_key: wally.c.ext_key = undefined;
     try wally.bip32KeyFromParentPath(
         master_key,
         &path,
         wally.BIP32_FLAG_KEY_PRIVATE,
         &child_key,
     );
-    defer wally.bip32KeyFree(child_key);
 
     std.debug.print("Derived path: m/44'/0'/0'/0/0\n", .{});
-    std.debug.print("Child key depth: {}\n", .{child_key.?.depth});
+    std.debug.print("Child key depth: {}\n", .{child_key.depth});
 
     // Generate P2PKH address from child key
-    var address_buf: [128]u8 = undefined;
-    @memset(&address_buf, 0);
+    var address_ptr: [*c]u8 = null;
     try wally.bip32KeyToAddress(
-        child_key.?,
-        wally.BIP32_FLAG_KEY_PUBLIC,
+        &child_key,
+        wally.WALLY_ADDRESS_TYPE_P2PKH,
         wally.WALLY_ADDRESS_VERSION_P2PKH_MAINNET,
-        &address_buf,
-        address_buf.len,
+        &address_ptr,
     );
+    defer wally.freeString(address_ptr);
 
-    const address = std.mem.span(@as([*:0]u8, @ptrCast(&address_buf)));
+    const address = std.mem.span(@as([*:0]const u8, @ptrCast(address_ptr)));
     std.debug.print("Bitcoin address (P2PKH): {s}\n\n", .{address});
 }
 
