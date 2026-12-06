@@ -1,0 +1,21 @@
+{
+  "apiVersion": 1,
+  "contributes": {
+    "triggers": [
+      {
+        "on": "cron",
+        "flow": "gardening",
+        "cron": "40 9 * * *",
+        "timezone": "America/Los_Angeles",
+        "overlap": "skip",
+        "catchUp": "none",
+        "title": "Daily libwally-core Zig 0.17.1 gardening and build.zig.zon check"
+      },
+      {
+        "on": "manual",
+        "flow": "gardening",
+        "title": "Run daily libwally-core gardening"
+      }
+    ]
+  }
+}
