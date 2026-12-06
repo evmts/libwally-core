@@ -1,0 +1,46 @@
+name: Zig CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  zig:
+    name: Zig 0.17.1 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: '0.17.1'
+
+      - name: Check Zig formatting
+        run: zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/bench.zig src/fuzz.zig
+
+      - name: Build static library and Zig bindings
+        run: zig build --summary all
+
+      - name: Run unit tests
+        run: zig build test --summary all
+
+      - name: Run example demo
+        run: zig build run --summary all
+
+      - name: Run fuzz and property tests
+        run: zig build fuzz --summary all
+
+      - name: Run benchmarks
+        run: zig build bench -Doptimize=ReleaseFast --summary all

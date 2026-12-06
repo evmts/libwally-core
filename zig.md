@@ -1,5 +1,7 @@
 # libwally-core Zig Bindings
 
+[![Zig CI](https://github.com/evmts/libwally-core/actions/workflows/zig-ci.yml/badge.svg)](https://github.com/evmts/libwally-core/actions/workflows/zig-ci.yml)
+
 Thin Zig wrapper around [libwally-core](https://github.com/ElementsProject/libwally-core), a cross-platform cryptocurrency wallet library from Blockstream.
 
 ## Features
@@ -339,9 +341,29 @@ cd libwally-core
 # Build and run example
 zig build run
 
-# Run tests
+# Run unit tests
 zig build test
+
+# Run fuzz and property verification tests (hex, Base58, SegWit, BIP32, BIP340, PSBT)
+zig build fuzz
+
+# Run continuous coverage-guided fuzzing
+zig build fuzz -- --fuzz
+
+# Run throughput and p50/p95/p99 latency benchmarks
+zig build bench -Doptimize=ReleaseFast
+
+# Check Zig formatting
+zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/bench.zig src/fuzz.zig
 ```
+
+### Verification & Benchmarking
+
+- **`zig build test`** — exercises `std.testing.refAllDecls(@This())`, SHA256/SHA512/Hash160/HMAC/PBKDF2, hex, BIP39, BIP32, Base58, P2PKH/SegWit addresses, ECDSA, BIP340 Schnorr, transactions, and PSBT round-trips.
+- **`zig build fuzz`** — runs native `std.testing.fuzz` and 500+ deterministic PRNG property checks verifying exact encode/decode round-trips, checksum corruption rejection, BIP32 address/scriptPubKey agreement, BIP340 single-bit mutation rejection, and crash/leak freedom on arbitrary malformed byte slices across hex, Base58/Base58Check, bech32/bech32m, BIP32, BIP340, and PSBT.
+- **`zig build bench -Doptimize=ReleaseFast`** — measures warmup + p50/p95/p99/mean latency and ops/sec for `bytesToHex`/`hexToBytes`, `sha256`, `bip32KeyFromSeed`, `bip32KeyFromParentPath`, `bip32KeyToAddress`, SegWit bech32 encode/decode, and BIP340 Schnorr signing and verification.
+
+See [AGENTS.md](./AGENTS.md) for fork maintenance rules and upstream C boundaries.
 
 ## API Documentation
 

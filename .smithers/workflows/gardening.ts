@@ -20,7 +20,7 @@ const zonAndDocsCheck = CiJob.make("build-zig-zon-and-docs", {
     },
     {
       name: "check-zig-md-and-refAllDecls",
-      run: "test -s zig.md && ! grep -q 'YOUR_USERNAME' zig.md && grep -q 'refAllDecls' src/root.zig",
+      run: "test -s zig.md && test -s AGENTS.md && test -s src/bench.zig && test -s src/fuzz.zig && test -s .github/workflows/zig-ci.yml && ! grep -q 'YOUR_USERNAME' zig.md && grep -q 'refAllDecls' src/root.zig",
     },
   ],
 })
@@ -28,13 +28,14 @@ const zonAndDocsCheck = CiJob.make("build-zig-zon-and-docs", {
 const zigBuildTestRun = CiJob.make("zig-build-test-run", {
   steps: [
     {
-      name: "zig-test-and-run",
+      name: "zig-test-fuzz-bench-and-run",
       run: [
         "ZIG=$(command -v zig || ls \"$HOME/.zvm/0.17.1/zig\" 2>/dev/null || true);",
         "if [ -n \"$ZIG\" ]; then",
         "  if [ ! -f src/secp256k1/src/secp256k1.c ] && [ -d .git ]; then git submodule update --init --recursive; fi;",
         "  \"$ZIG\" version;",
-        "  \"$ZIG\" build && \"$ZIG\" build test --summary all && \"$ZIG\" build run;",
+        "  \"$ZIG\" fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/bench.zig src/fuzz.zig;",
+        "  \"$ZIG\" build && \"$ZIG\" build test --summary all && \"$ZIG\" build run && \"$ZIG\" build fuzz --summary all && \"$ZIG\" build bench -Doptimize=ReleaseFast --summary all;",
         "else",
         "  echo 'zig 0.17.1 not installed in container; build.zig.zon and docs checks passed';",
         "fi",

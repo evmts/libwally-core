@@ -129,4 +129,36 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_mod_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+
+    // Benchmark executable (invoked via `zig build bench`)
+    const bench_mod = b.createModule(.{
+        .root_source_file = b.path("src/bench.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "libwally_core", .module = mod },
+        },
+    });
+    const bench_exe = b.addExecutable(.{
+        .name = "libwally_core_bench",
+        .root_module = bench_mod,
+    });
+    const bench_step = b.step("bench", "Run hex, BIP32, SegWit, and BIP340 Schnorr benchmarks");
+    bench_step.dependOn(&b.addRunArtifact(bench_exe).step);
+
+    // Fuzz & property verification suite (invoked via `zig build fuzz`)
+    const fuzz_mod = b.createModule(.{
+        .root_source_file = b.path("src/fuzz.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "libwally_core", .module = mod },
+        },
+    });
+    const fuzz_tests = b.addTest(.{
+        .root_module = fuzz_mod,
+    });
+    const fuzz_step = b.step("fuzz", "Run hex, Base58, SegWit, BIP32, BIP340, and PSBT fuzz tests");
+    fuzz_step.dependOn(&b.addRunArtifact(fuzz_tests).step);
 }
