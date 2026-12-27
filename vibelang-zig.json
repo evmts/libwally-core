@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "forms": {
+    "include": {
+      "fields": {
+        "path": "str"
+      },
+      "key": "path",
+      "emit": {
+        "first": "    wally_c.addIncludePath(b.path($path));\n",
+        "second": "    mod.addIncludePath(b.path($path));\n"
+      }
+    }
+  },
+  "regions": [
+    {
+      "source": "vibelang-zig/include.vzig",
+      "file": "build.zig",
+      "form": "include",
+      "start": 72,
+      "lines": 6,
+      "view": "first"
+    },
+    {
+      "source": "vibelang-zig/include.vzig",
+      "file": "build.zig",
+      "form": "include",
+      "start": 93,
+      "lines": 6,
+      "view": "second"
+    }
+  ]
+}
