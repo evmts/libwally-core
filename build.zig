@@ -126,9 +126,24 @@ pub fn build(b: *std.Build) void {
     });
     const run_exe_tests = b.addRunArtifact(exe_tests);
 
+    // Runs the zig.md examples
+    const docs_mod = b.createModule(.{
+        .root_source_file = b.path("src/docs.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "libwally_core", .module = mod },
+        },
+    });
+    docs_mod.addAnonymousImport("zig.md", .{ .root_source_file = b.path("zig.md") });
+    const docs_tests = b.addTest(.{
+        .root_module = docs_mod,
+    });
+
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_mod_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+    test_step.dependOn(&b.addRunArtifact(docs_tests).step);
 
     // Benchmark executable (invoked via `zig build bench`)
     const bench_mod = b.createModule(.{

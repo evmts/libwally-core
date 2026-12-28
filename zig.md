@@ -110,6 +110,9 @@ defer wally.cleanup(0) catch {};
 
 ### Basic Examples
 
+[`src/docs.zig`](./src/docs.zig) runs every example in this section under `zig build test`, checks
+the values shown here, and fails when an example here differs from the code it runs.
+
 #### Generate a BIP39 mnemonic and derive keys
 
 ```zig
@@ -155,6 +158,9 @@ pub fn main() !void {
 }
 ```
 
+This prints the mnemonic
+`abandon amount liar amount expire adjust cage candy arch gather drum buyer`.
+
 #### Derive child keys using BIP32 paths
 
 ```zig
@@ -189,6 +195,9 @@ const address = std.mem.span(@as([*:0]const u8, @ptrCast(address_ptr)));
 std.debug.print("Address: {s}\n", .{address});
 ```
 
+With the master key from the previous example, the address is
+`128BCBZndgrPXzEgF4QbVR3jnQGwzRtEz5`.
+
 #### Hash data with SHA256
 
 ```zig
@@ -202,6 +211,8 @@ try wally.bytesToHex(&hash, &hex);
 
 std.debug.print("SHA256: {s}\n", .{hex});
 ```
+
+The digest is `8a208c3f523f64f8a52434688d9ca442483cd3007a108fd79325a0fab9b71376`.
 
 #### Create and sign with ECDSA
 
@@ -354,12 +365,12 @@ zig build fuzz -- --fuzz
 zig build bench -Doptimize=ReleaseFast
 
 # Check Zig formatting
-zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/bench.zig src/fuzz.zig
+zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs.zig src/bench.zig src/fuzz.zig
 ```
 
 ### Verification & Benchmarking
 
-- **`zig build test`** — exercises `std.testing.refAllDecls(@This())`, SHA256/SHA512/Hash160/HMAC/PBKDF2, hex, BIP39, BIP32, Base58, P2PKH/SegWit addresses, ECDSA, BIP340 Schnorr, transactions, and PSBT round-trips.
+- **`zig build test`** — exercises `std.testing.refAllDecls(@This())`, SHA256/SHA512/Hash160/HMAC/PBKDF2, hex, BIP39, BIP32, Base58, P2PKH/SegWit addresses, ECDSA, BIP340 Schnorr, transactions, PSBT round-trips, and the examples in this guide.
 - **`zig build fuzz`** — runs native `std.testing.fuzz` and 500+ deterministic PRNG property checks verifying exact encode/decode round-trips, checksum corruption rejection, BIP32 address/scriptPubKey agreement, BIP340 single-bit mutation rejection, and crash/leak freedom on arbitrary malformed byte slices across hex, Base58/Base58Check, bech32/bech32m, BIP32, BIP340, and PSBT.
 - **`zig build bench -Doptimize=ReleaseFast`** — measures warmup + p50/p95/p99/mean latency and ops/sec for `bytesToHex`/`hexToBytes`, `sha256`, `bip32KeyFromSeed`, `bip32KeyFromParentPath`, `bip32KeyToAddress`, SegWit bech32 encode/decode, and BIP340 Schnorr signing and verification.
 

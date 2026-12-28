@@ -28,7 +28,7 @@ jobs:
           version: '0.17.1'
 
       - name: Check Zig formatting
-        run: zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/bench.zig src/fuzz.zig
+        run: zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs.zig src/bench.zig src/fuzz.zig
 
       - name: Build static library and Zig bindings
         run: zig build --summary all

@@ -1,0 +1,28 @@
+name: documentation
+# Fails when a test mapped in .smithers/doc-tests.json changes without its page.
+# zig-ci.yml runs the mapped tests themselves.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.event.pull_request.number || github.sha }}
+
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: smithersai/action/docs/native@9ffe28243c293febcd2731bfdc5abe06d56b2dc0
+        with:
+          base: ${{ github.event.pull_request.base.sha || github.event.before }}
