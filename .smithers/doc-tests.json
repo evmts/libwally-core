@@ -1,7 +1,0 @@
-{
-  "zig.md": [
-    "src/docs.zig",
-    "src/root.zig",
-    "src/fuzz.zig"
-  ]
-}
