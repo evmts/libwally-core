@@ -110,7 +110,7 @@ defer wally.cleanup(0) catch {};
 
 ### Basic Examples
 
-[`src/docs.zig`](./src/docs.zig) runs every example in this section under `zig build test`, checks
+[`src/docs_test.zig`](./src/docs_test.zig) runs every example in this section under `zig build test`, checks
 the values shown here, and fails when an example here differs from the code it runs.
 
 #### Generate a BIP39 mnemonic and derive keys
@@ -365,7 +365,7 @@ zig build fuzz -- --fuzz
 zig build bench -Doptimize=ReleaseFast
 
 # Check Zig formatting
-zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs.zig src/bench.zig src/fuzz.zig
+zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs_test.zig src/bench.zig src/fuzz.zig
 ```
 
 ### Verification & Benchmarking

@@ -7,7 +7,7 @@
 const testing = @import("std").testing;
 
 const guide = @embedFile("zig.md");
-const this_file = @embedFile("docs.zig");
+const this_file = @embedFile("docs_test.zig");
 
 const mnemonic_example = struct {
     const std = @import("std");
@@ -267,7 +267,7 @@ test "zig.md: every Basic Examples block runs in this file" {
         const block = try squeeze(gpa, body[0 .. close + 1]);
         defer gpa.free(block);
         if (std.mem.find(u8, source, block) == null) {
-            std.debug.print("zig.md example is not in src/docs.zig:\n{s}\n", .{body[0..close]});
+            std.debug.print("zig.md example is not in src/docs_test.zig:\n{s}\n", .{body[0..close]});
             return error.ExampleNotTested;
         }
         blocks += 1;

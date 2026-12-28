@@ -10,7 +10,7 @@ Zig `0.17.1+` package fork of [ElementsProject/libwally-core](https://github.com
   - **DO NOT** modify upstream C sources, headers, autotools, Python, or CMake files (`include/`, `src/*.c`, `src/ccan/`, `src/amalgamation/`, `configure.ac`, `Makefile.am`, `setup.py`, `src/secp256k1`).
   - Keep all fork additions isolated to Zig packaging, bindings, tests, docs, and CI:
     - `build.zig`, `build.zig.zon`, `config.h`
-    - `src/root.zig`, `src/main.zig`, `src/docs.zig`, `src/bench.zig`, `src/fuzz.zig`
+    - `src/root.zig`, `src/main.zig`, `src/docs_test.zig`, `src/bench.zig`, `src/fuzz.zig`
     - `zig.md`, `AGENTS.md`
     - `.github/workflows/zig-ci.yml`
     - `.smithers/`
@@ -31,7 +31,7 @@ Zig `0.17.1+` package fork of [ElementsProject/libwally-core](https://github.com
 Run all checks before pushing:
 
 ```sh
-zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs.zig src/bench.zig src/fuzz.zig
+zig fmt --check build.zig build.zig.zon src/root.zig src/main.zig src/docs_test.zig src/bench.zig src/fuzz.zig
 zig build --summary all
 zig build test --summary all
 zig build run --summary all
@@ -39,7 +39,7 @@ zig build fuzz --summary all
 zig build bench -Doptimize=ReleaseFast --summary all
 ```
 
-`src/docs.zig` runs the `zig.md` examples. Change an example in both files. When a test listed in
+`src/docs_test.zig` runs the `zig.md` examples. Change an example in both files. When a test listed in
 `.smithers/doc-tests.json` changes, update `zig.md` in the same commit; the documentation workflow
 fails otherwise.
 

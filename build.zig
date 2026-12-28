@@ -128,7 +128,7 @@ pub fn build(b: *std.Build) void {
 
     // Runs the zig.md examples
     const docs_mod = b.createModule(.{
-        .root_source_file = b.path("src/docs.zig"),
+        .root_source_file = b.path("src/docs_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
