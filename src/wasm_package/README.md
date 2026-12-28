@@ -27,11 +27,15 @@ wally.tx_free(tx)
 
 If you're using CommonJS, the module can be loaded asynchronously using `const wally = await import('wallycore')` or `import('wallycore').then(wally => { ... })`.
 
-For browser use, you may use a bundler like [webpack](https://webpack.js.org/),
-or use the pre-bundled [`wallycore.bundle.js`](wallycore.bundle.js) file which exposes a global `WallyInit` promise that resolves to the module. For example:
+For browser use, bundle the package with [webpack](https://webpack.js.org/) or
+build the standalone script from a source checkout. Run `npm ci` in
+`src/wasm_package` with the WASM build prerequisites installed. The package's
+`prepare` script runs [build.sh](./build.sh), and [webpack.config.js](./webpack.config.js)
+writes `browser-dist/wallycore.bundle.js`. Copy the generated file next to your
+HTML page. The script exposes `WallyInit`, a promise that resolves to the module.
 
 ```html
-<script src="wallycore/wallycore.bundle.min.js"></script>
+<script src="./wallycore.bundle.js"></script>
 <script>
 WallyInit.then(wally => {
     console.log(wally.bip39_get_word(null, 10))
